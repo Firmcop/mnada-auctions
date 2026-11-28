@@ -1,3 +1,4 @@
+import { homeData } from '@/lib/public-cache';
 import Link from 'next/link';
 import { getSession, getWatchedIds } from '@/lib/supabase/server';
 import LotCard from '@/components/LotCard';
@@ -12,16 +13,10 @@ export const dynamic = 'force-dynamic';
 export default async function Home() {
   const { supabase, user } = await getSession();
   const watched = await getWatchedIds(supabase, user?.id);
-  const [{ data: auctions }, { data: lots }] = await Promise.all([
-    supabase.from('auction_auctions').select('*').eq('status', 'live').order('first_close_at'),
-    supabase.from('auction_lots').select('*, auction_auctions!inner(status)').eq('status', 'open')
-      .eq('auction_auctions.status', 'live').gt('closes_at', new Date().toISOString()).order('closes_at').limit(8),
-  ]);
-  const { data: listingData } = await supabase.from('auction_listings').select('*').eq('status', 'active').order('featured', { ascending: false }).order('created_at', { ascending: false }).limit(4);
-  const listings = (listingData ?? []) as Listing[];
-  const live = (auctions ?? []) as Auction[];
+  const { auctions, lots, listings: listingData, counts } = await homeData();
+  const listings = listingData as Listing[];
+  const live = auctions as Auction[];
   const featured = live[0];
-  const { data: counts } = await supabase.from('auction_lots').select('auction_id').in('auction_id', live.map((a) => a.id));
   const lotCount = (id: string) => (counts ?? []).filter((c) => c.auction_id === id).length;
 
   return (

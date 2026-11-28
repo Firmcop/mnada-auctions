@@ -150,6 +150,7 @@ export default async function LotPage({ params }: { params: Promise<{ id: string
             userId={user?.id ?? null}
             profileStatus={profile?.is_admin || firmStaff ? 'staff' : profile?.status ?? null}
             bidLimit={profile?.bid_limit ?? null}
+            myBidderNo={profile?.bidder_no ?? null}
             initialMyMax={myMax}
           />
         </aside>

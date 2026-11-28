@@ -1,3 +1,4 @@
+import { publicAuction } from '@/lib/public-cache';
 import FirmBadge from '@/components/FirmBadge';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -26,12 +27,20 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function AuctionPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const supabase = await createClient();
-  const { data: auction } = await supabase.from('auction_auctions').select('*').eq('slug', slug).maybeSingle();
-  if (!auction) notFound();
-  const a = auction as Auction;
-  const { data: firm } = a.auctioneer_id ? await supabase.from('auction_auctioneers').select('slug, name, licence_no, logo').eq('id', a.auctioneer_id).maybeSingle() : { data: null };
-  const { data } = await supabase.from('auction_lots').select('*').eq('auction_id', a.id).order('lot_no');
-  const all = (data ?? []) as Lot[];
+  // shared, briefly cached copy for the public; staff previewing a draft fall back to their own access
+  let pub = await publicAuction(slug);
+  if (!pub) {
+    const { data: auction } = await supabase.from('auction_auctions').select('*').eq('slug', slug).maybeSingle();
+    if (!auction) notFound();
+    const [{ data: firm }, { data: lots }] = await Promise.all([
+      auction.auctioneer_id ? supabase.from('auction_auctioneers').select('slug, name, licence_no, logo').eq('id', auction.auctioneer_id).maybeSingle() : Promise.resolve({ data: null }),
+      supabase.from('auction_lots').select('*').eq('auction_id', auction.id).order('lot_no'),
+    ]);
+    pub = { auction, firm, lots: lots ?? [] };
+  }
+  const a = pub.auction as Auction;
+  const firm = pub.firm;
+  const all = pub.lots as Lot[];
   const { data: { user } } = await supabase.auth.getUser();
   const watched = await getWatchedIds(supabase, user?.id);
 

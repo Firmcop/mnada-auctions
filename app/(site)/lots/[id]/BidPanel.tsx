@@ -16,6 +16,7 @@ export default function BidPanel(props: {
   profileStatus: string | null;
   bidLimit: number | null;
   initialMyMax: number | null;
+  myBidderNo?: number | null;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const [lot, setLot] = useState<Lot>(props.initialLot);
@@ -37,18 +38,29 @@ export default function BidPanel(props: {
     if (data) setHistory(data as HistoryRow[]);
   }, [supabase, lot.id]);
 
+  // Live updates: one public broadcast per lot change and per bid, so no extra database reads per viewer.
   useEffect(() => {
-    loadHistory();
+    const myNo = props.myBidderNo ?? null;
     const channel = supabase
-      .channel(`lot-${lot.id}`)
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'auction_lots', filter: `id=eq.${lot.id}` }, (payload) => {
-        const next = payload.new as Lot;
-        setLot((prev) => ({ ...prev, ...next }));
-        loadHistory();
+      .channel(`lot:${lot.id}`)
+      .on('broadcast', { event: 'lot' }, ({ payload }) => {
+        setLot((prev) => ({ ...prev, ...(payload as Partial<Lot>) }));
       })
-      .subscribe();
+      .on('broadcast', { event: 'bid' }, ({ payload }) => {
+        const b = payload as { bidder_no: number | null; amount: number; is_auto: boolean; created_at: string };
+        setHistory((prev) => {
+          if (prev.some((h) => h.created_at === b.created_at && h.amount === b.amount && h.bidder_no === b.bidder_no)) return prev;
+          return [{ ...b, is_you: myNo != null && b.bidder_no === myNo }, ...prev]
+            .sort((x, y) => (y.created_at > x.created_at ? 1 : y.created_at < x.created_at ? -1 : y.amount - x.amount))
+            .slice(0, 50);
+        });
+      })
+      .subscribe((status) => {
+        // load the full history once connected (and after any reconnect)
+        if (status === 'SUBSCRIBED') loadHistory();
+      });
     return () => { supabase.removeChannel(channel); };
-  }, [supabase, lot.id, loadHistory]);
+  }, [supabase, lot.id, loadHistory, props.myBidderNo]);
 
   // keep the amount at or above the minimum as the price moves
   useEffect(() => {

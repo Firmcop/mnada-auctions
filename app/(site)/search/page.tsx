@@ -1,3 +1,4 @@
+import { openLotsAll, searchListings } from '@/lib/public-cache';
 import Link from 'next/link';
 import { getSession, getWatchedIds } from '@/lib/supabase/server';
 import ListingCard from '@/components/ListingCard';
@@ -24,15 +25,9 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const term = (q ?? '').replace(/[%,()]/g, ' ').trim();
 
   // all open lots: the sidebar filters (category, type, price, search) work on these in the browser
-  const lotQuery = supabase.from('auction_lots').select('*, auction_auctions!inner(status, title, slug)')
-    .eq('auction_auctions.status', 'live').eq('status', 'open').order('closes_at').limit(1000);
-  let listQuery = supabase.from('auction_listings').select('*').in('status', ['active', 'reserved']).order('featured', { ascending: false }).limit(30);
-  if (cat) listQuery = listQuery.in('category', cat.split(','));
-  if (sub) listQuery = listQuery.in('subcategory', sub.split(','));
-  if (term) listQuery = listQuery.or(`title.ilike.%${term}%,description.ilike.%${term}%,category.ilike.%${term}%,subcategory.ilike.%${term}%`);
-  const [{ data: lotData }, { data: listData }] = await Promise.all([lotQuery, listQuery]);
-  const lots = (lotData ?? []) as BrowserLot[];
-  const listings = (listData ?? []) as Listing[];
+  const [lotData, listData] = await Promise.all([openLotsAll(), searchListings(cat ?? '', sub ?? '', term)]);
+  const lots = lotData as BrowserLot[];
+  const listings = listData as Listing[];
   const oneCat = cat && !cat.includes(',') ? cat : undefined;
   const oneSub = sub && !sub.includes(',') ? sub : undefined;
 
