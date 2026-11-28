@@ -51,3 +51,14 @@ export const publicAuction = unstable_cache(async (slug: string) => {
   ]);
   return { auction, firm, lots: lots ?? [] };
 }, ['public-auction'], { revalidate: SECONDS, tags: ['catalogue'] });
+
+/** The mega menu's featured items — shown on every page, so this must never hit the database per visitor. */
+export const menuData = unstable_cache(async () => {
+  const db = anon();
+  const [{ data: lots }, { data: listings }] = await Promise.all([
+    db.from('auction_lots').select('id, title, category, photos, bid_count, current_bid, start_bid, auction_auctions!inner(status)')
+      .eq('status', 'open').eq('auction_auctions.status', 'live').gt('closes_at', new Date().toISOString()).order('closes_at').limit(40),
+    db.from('auction_listings').select('slug, title, category, photos, price, price_type').eq('status', 'active').order('featured', { ascending: false }).order('created_at', { ascending: false }).limit(40),
+  ]);
+  return { lots: lots ?? [], listings: listings ?? [] };
+}, ['menu-data'], { revalidate: 60, tags: ['catalogue'] });

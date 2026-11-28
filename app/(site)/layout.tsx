@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { menuData } from '@/lib/public-cache';
+import PerfBeacon from '@/components/PerfBeacon';
 import { getSession } from '@/lib/supabase/server';
 import { GavelIcon } from '@/components/Icons';
 import SearchBox from '@/components/SearchBox';
@@ -13,11 +15,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
     : { count: 0 };
   const { count: firmCount } = user ? await supabase.from('auction_auctioneer_members').select('user_id', { count: 'exact', head: true }).eq('user_id', user.id) : { count: 0 };
   const isAuctioneer = (firmCount ?? 0) > 0;
-  const [{ data: fLots }, { data: fListings }] = await Promise.all([
-    supabase.from('auction_lots').select('id, title, category, photos, bid_count, current_bid, start_bid, auction_auctions!inner(status)')
-      .eq('status', 'open').eq('auction_auctions.status', 'live').gt('closes_at', new Date().toISOString()).order('closes_at').limit(40),
-    supabase.from('auction_listings').select('slug, title, category, photos, price, price_type').eq('status', 'active').order('featured', { ascending: false }).order('created_at', { ascending: false }).limit(40),
-  ]);
+  const { lots: fLots, listings: fListings } = await menuData();
   const featured: FeaturedItem[] = [
     ...((fListings ?? []) as Pick<Listing, 'slug' | 'title' | 'category' | 'photos' | 'price' | 'price_type'>[]).map((l) => ({
       href: `/direct-sale/${l.slug}`, title: l.title, category: l.category, photo: l.photos?.[0], price: listingPrice(l), badge: 'Direct sale',
@@ -29,6 +27,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   ];
   return (
     <>
+      <PerfBeacon />
       <div className="topbar">
         <div className="wrap">
           <span>Industrial &amp; commercial auctions across East Africa</span>

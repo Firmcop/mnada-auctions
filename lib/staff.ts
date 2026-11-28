@@ -23,7 +23,7 @@ export function canArea(role: StaffRole | null | undefined, area: Area) {
 
 /** Admin pages and the area each needs. */
 export const PAGE_AREA: [string, Area][] = [
-  ['/admin/staff', 'staff'],
+  ['/admin/staff', 'staff'], ['/admin/health', 'staff'],
   ['/admin/finance', 'finance'], ['/admin/expenses', 'finance'], ['/admin/reports', 'finance'], ['/admin/payouts', 'finance'], ['/admin/ai', 'finance'], ['/admin/premium', 'finance'],
   ['/admin/bidders', 'people'], ['/admin/sellers', 'people'], ['/admin/invoices', 'people'], ['/admin/enquiries', 'people'], ['/admin/valuations', 'people'], ['/admin/consignments', 'people'], ['/admin/storage', 'people'], ['/admin/campus', 'people'],
   ['/admin/auctioneers', 'operations'], ['/admin/studio', 'operations'], ['/admin/allocations', 'operations'], ['/admin/help/services', 'operations'],

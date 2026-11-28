@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/supabase/server';
 import { GavelIcon } from '@/components/Icons';
 import AdminNav from './AdminNav';
+import HealthBanner from './HealthBanner';
 import { ROLE_LABEL, type StaffRole } from '@/lib/staff';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +31,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <AdminNav role={role} />
         <Link href="/" style={{ marginTop: 'auto' }}>← View site</Link>
       </nav>
-      <main className="admin-main">{children}</main>
+      <main className="admin-main">
+        {role === 'owner' && <HealthBanner />}
+        {children}
+      </main>
     </div>
   );
 }

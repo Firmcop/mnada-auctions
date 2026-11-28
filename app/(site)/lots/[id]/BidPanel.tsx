@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { heartbeat, perf, setPerfToken } from '@/lib/perf-client';
 import Countdown from '@/components/Countdown';
 import { CheckIcon } from '@/components/Icons';
 import { eat, increment, kes, mandatoryExtras, minNextBid, TERMS_VERSION, VAT_RATE, type Lot } from '@/lib/format';
@@ -41,6 +42,9 @@ export default function BidPanel(props: {
   // Live updates: one public broadcast per lot change and per bid, so no extra database reads per viewer.
   useEffect(() => {
     const myNo = props.myBidderNo ?? null;
+    const t0 = performance.now();
+    let joined = false;
+    supabase.auth.getSession().then(({ data }) => setPerfToken(data.session?.access_token ?? null));
     const channel = supabase
       .channel(`lot:${lot.id}`)
       .on('broadcast', { event: 'lot' }, ({ payload }) => {
@@ -57,9 +61,15 @@ export default function BidPanel(props: {
       })
       .subscribe((status) => {
         // load the full history once connected (and after any reconnect)
-        if (status === 'SUBSCRIBED') loadHistory();
+        if (status === 'SUBSCRIBED') {
+          loadHistory();
+          if (!joined) { joined = true; perf('live_join', { ms: Math.round(performance.now() - t0), lot_id: lot.id }); }
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') perf('live_drop', { lot_id: lot.id });
       });
-    return () => { supabase.removeChannel(channel); };
+    // count live viewers for the Health page (once a minute, only while the tab is open)
+    heartbeat(lot.id);
+    const hb = setInterval(() => heartbeat(lot.id), 60000);
+    return () => { clearInterval(hb); supabase.removeChannel(channel); };
   }, [supabase, lot.id, loadHistory, props.myBidderNo]);
 
   // keep the amount at or above the minimum as the price moves
@@ -84,7 +94,13 @@ export default function BidPanel(props: {
   async function place() {
     setBusy(true);
     setMsg(null);
+    const t0 = performance.now();
     const { data, error } = await supabase.rpc('auction_place_bid', { p_lot: lot.id, p_amount: amount, p_is_max: isMax, p_terms_version: TERMS_VERSION });
+    const ms = Math.round(performance.now() - t0);
+    if (!error) perf('bid', { ms, lot_id: lot.id });
+    else if (/too many bids/i.test(error.message)) perf('brake', { ms, lot_id: lot.id });
+    else if (/minimum bid|already the highest|maximum must be|closed|limit|approval|log in|terms|registration|valid amount|outbid/i.test(error.message)) perf('bid', { ms, lot_id: lot.id });
+    else perf('bid_error', { ms, lot_id: lot.id });
     setConfirming(false);
     setAgreed(false);
     setBusy(false);

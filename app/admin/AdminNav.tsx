@@ -42,6 +42,7 @@ const GROUPS: Group[] = [
   ] },
   { key: 'settings', label: 'Settings', items: [
     ['/admin/staff', 'Staff & roles'],
+    ['/admin/health', 'Site health'],
   ] },
 ];
 
